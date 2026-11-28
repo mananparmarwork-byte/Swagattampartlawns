@@ -1,4 +1,4 @@
-name: Deploy combined Swagattam site (site + /111 + /999)
+name: Deploy combined Swagattam site (site + /111 + /999 + /enquiry)
 
 on:
   push:
@@ -79,9 +79,11 @@ jobs:
           # Serve the estimator app as physical directories at /111 and /999.
           # Its bundle reads window.location.pathname directly, so the same
           # index.html works correctly from either path.
-          mkdir -p combined/111 combined/999
+          mkdir -p combined/111 combined/999 combined/enquiry
           cp app/dist/index.html combined/111/index.html
           cp app/dist/index.html combined/999/index.html
+          # /enquiry = the customer enquiry link (share link)
+          cp app/dist/index.html combined/enquiry/index.html
 
           # Bring over the estimator's own public assets (e.g. its logo) if not
           # already present from the landing site.

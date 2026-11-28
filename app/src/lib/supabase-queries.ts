@@ -67,6 +67,10 @@ export type QuotePricing = {
   balanceDue?: number;
   // Log of payments collected from the admin panel (UPI / cash). advanceAmount is the running total received.
   payments?: QuotePayment[];
+  // Set only on a customer enquiry that came through the share link (status 'draft').
+  source?: string;
+  contactEmail?: string;
+  enquiryNote?: string;
 };
 
 export type QuoteInput = {
@@ -79,7 +83,8 @@ export type QuoteInput = {
 export type Quote = QuoteInput & {
   id: string;
   createdAt: string;
-  status: 'new' | 'contacted' | 'confirmed' | 'archived';
+  // 'draft' = a customer filled the share link; it has no services or price until the admin completes it.
+  status: 'draft' | 'new' | 'contacted' | 'confirmed' | 'archived';
 };
 
 type QuoteRow = {
@@ -218,12 +223,15 @@ export function useCreateQuote() {
 const EDIT_PERMISSION_MESSAGE = 'Supabase did not allow this change. Run the file supabase/04-edit-quotes.sql once in the Supabase SQL Editor, then try again.';
 
 // Saves changes to an already saved bill (the bill number and the Booked status are not changed). Needs supabase/04-edit-quotes.sql.
+// Completing a customer enquiry (draft) passes newReference (its real bill number) and status 'new'. Needs supabase/07-enquiry-link-drafts.sql.
 export function useUpdateQuote() {
-  return useMutation<void, Error, { reference: string; data: QuoteInput }>({
-    mutationFn: async ({ reference, data: input }) => {
+  return useMutation<void, Error, { reference: string; data: QuoteInput; newReference?: string; status?: Quote['status'] }>({
+    mutationFn: async ({ reference, data: input, newReference, status }) => {
       const { data, error } = await requireSupabase()
         .from('quotes')
         .update({
+          ...(newReference ? { reference: newReference } : {}),
+          ...(status ? { status } : {}),
           customer_name: input.customer.name,
           mobile: input.customer.mobile,
           event_type: input.customer.eventType,
@@ -236,7 +244,10 @@ export function useUpdateQuote() {
         })
         .eq('reference', reference)
         .select('reference');
-      if (error) throw error;
+      if (error) {
+        if (error.code === '23505') throw new Error('This bill number is already used by another bill. Please enter a different bill number.');
+        throw error;
+      }
       if (!data || data.length === 0) throw new Error(EDIT_PERMISSION_MESSAGE);
     },
   });
@@ -336,6 +347,9 @@ export function useListQuotes(params?: { limit?: number }) {
       return (data as QuoteRow[]).map(fromQuoteRow);
     },
     enabled: isSupabaseConfigured,
+    // New customer enquiries (drafts) show up without reloading the page.
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
   });
 }
 

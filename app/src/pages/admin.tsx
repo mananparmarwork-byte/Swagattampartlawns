@@ -24,14 +24,17 @@ import { PrintBill, type PrintBillData } from '@/components/print-bill';
 import { OccupancyCalendar } from '@/components/occupancy-calendar';
 import { PaymentBadge, PaymentPanel } from '@/components/payment-panel';
 import { OPEN_SETTINGS_EVENT, PaymentSettingsSection } from '@/components/payment-settings';
+import { ChangePasswordSection } from '@/components/change-password';
+import { ShareLinkPanel } from '@/components/share-link-panel';
+import { DraftEnquiries } from '@/components/draft-enquiries';
 import type { Quote } from '@/lib/supabase-queries';
 import { isSupabaseConfigured } from '@/lib/supabase';
-import { ArrowDown, ArrowLeft, ArrowUp, BadgeCheck, Banknote, Boxes, Check, ChevronDown, ChevronRight, CircleAlert, LayoutGrid, ListChecks, Landmark, Pencil, FileText, Plus, Printer, RotateCcw, Save, Settings, Sparkles, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, Inbox, KeyRound, Share2, ArrowUp, BadgeCheck, Banknote, Boxes, Check, ChevronDown, ChevronRight, CircleAlert, LayoutGrid, ListChecks, Landmark, Pencil, FileText, Plus, Printer, RotateCcw, Save, Settings, Sparkles, Trash2, X } from 'lucide-react';
 import { Link } from 'wouter';
 import { CATALOG_UPDATED_EVENT, ORIGINAL_CATALOG, cacheCatalog, cloneCatalog, loadCatalog, saveCatalog } from '@/lib/catalog';
 import type { CatalogCategory, CatalogItem, CatalogSubcategory, PricingType } from '@/lib/catalog';
 
-type SettingsTab = 'menu' | 'payment';
+type SettingsTab = 'menu' | 'payment' | 'security';
 
 type ModalState =
   | { kind: 'category'; category?: CatalogCategory }
@@ -222,12 +225,13 @@ function AdminWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
   const [openMonths, setOpenMonths] = useState<Record<string, boolean>>({});
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('menu');
+  const [shareOpen, setShareOpen] = useState(false);
   const queryClient = useQueryClient();
   const catalogQuery = useGetCatalog();
   const quotesQuery = useListQuotes({ limit: 1000 });
   const deleteQuoteMutation = useDeleteQuote();
   const setBookedMutation = useSetQuoteBooked();
-  const [bookingFilter, setBookingFilter] = useState<'all' | 'booked' | 'open' | 'paid' | 'due'>('all');
+  const [bookingFilter, setBookingFilter] = useState<'all' | 'booked' | 'open' | 'paid' | 'due' | 'draft'>('all');
   const updateCatalogMutation = useUpdateCatalog();
   const selectedQuoteQuery = useGetQuote(selectedQuoteReference ?? '', {
     query: {
@@ -235,11 +239,15 @@ function AdminWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
       queryKey: getGetQuoteQueryKey(selectedQuoteReference ?? ''),
     },
   });
-  const allQuotes = quotesQuery.data ?? [];
+  const everyQuote = quotesQuery.data;
+  // Customer enquiries that came through the share link are "drafts". They are kept apart, so they never count as bills, bookings or income.
+  const drafts = useMemo(() => (everyQuote ?? []).filter((quote) => quote.status === 'draft'), [everyQuote]);
+  const allQuotes = useMemo(() => (everyQuote ?? []).filter((quote) => quote.status !== 'draft'), [everyQuote]);
   const bookedCount = allQuotes.filter((quote) => quote.status === 'confirmed').length;
   const paidCount = allQuotes.filter((quote) => quotePaymentState(quote.pricing).state === 'paid').length;
   const filteredQuotes = allQuotes.filter((quote) => {
     if (bookingFilter === 'all') return true;
+    if (bookingFilter === 'draft') return false;
     if (bookingFilter === 'booked') return quote.status === 'confirmed';
     if (bookingFilter === 'open') return quote.status !== 'confirmed';
     const paymentState = quotePaymentState(quote.pricing).state;
@@ -329,6 +337,12 @@ function AdminWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
       },
     });
   };
+  const deleteDraft = (quote: Quote) => {
+    if (!window.confirm(`Delete the enquiry from ${quote.customer.name}? This cannot be undone.`)) return;
+    deleteQuoteMutation.mutate({ reference: quote.reference }, {
+      onSuccess: () => { void queryClient.invalidateQueries({ queryKey: getListQuotesQueryKey() }); },
+    });
+  };
   const openQuote = (reference: string) => {
     setSelectedQuoteReference(reference);
     window.setTimeout(() => document.querySelector('[data-testid="panel-quote-detail"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
@@ -402,6 +416,7 @@ function AdminWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
          </Link>
          <div className="flex items-center gap-3">
             <span className="brand-header__badge hidden sm:inline-flex"><Sparkles size={12} /> Private workspace</span>
+            <button type="button" onClick={() => setShareOpen(true)} className="admin-secondary flex items-center gap-2" data-testid="button-open-share-link"><Share2 size={15} /> <span className="hidden sm:inline">Share link</span></button>
             <button type="button" onClick={() => { setSettingsTab('menu'); setSettingsOpen(true); }} className="admin-secondary flex items-center gap-2" data-testid="button-open-settings"><Settings size={15} /> Settings</button>
             <button type="button" onClick={() => void onSignOut()} className="admin-secondary hidden items-center gap-2 sm:flex" data-testid="button-admin-sign-out">Sign out</button>
           <Link href="/111" className="admin-secondary hidden items-center gap-2 sm:flex" data-testid="link-view-estimator"><ArrowLeft size={15} /> Customer estimator</Link>
@@ -423,10 +438,13 @@ function AdminWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
              <div className="rounded-xl border border-[#e7e0d5] bg-white px-4 py-3"><span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-[#77736D]"><Check size={13} /> Fully paid bills</span><strong className="mt-1 block font-mono text-lg text-[#242424]" data-testid="text-paid-count">{paidCount} of {allQuotes.length}</strong></div>
            </div>
          )}
-         {allQuotes.length > 0 && (
+         {drafts.length > 0 && bookingFilter !== 'draft' && (
+           <button type="button" onClick={() => setBookingFilter('draft')} className="mt-4 flex w-full items-center gap-2 rounded-xl border border-[#f0d9c9] bg-[#fdf3ec] px-4 py-3 text-left text-sm font-semibold text-[#864936]" data-testid="banner-new-drafts"><Inbox size={16} /> {drafts.length} customer enquir{drafts.length === 1 ? 'y is' : 'ies are'} waiting in Drafts <span className="ml-auto text-xs underline">View</span></button>
+         )}
+         {everyQuote && everyQuote.length > 0 && (
            <div className="flex flex-wrap items-center gap-2 pt-4" role="tablist" data-testid="tabs-booking-filter">
-             {([['all', 'All', allQuotes.length], ['booked', 'Booked', bookedCount], ['open', 'Not booked', allQuotes.length - bookedCount], ['paid', 'Paid', paidCount], ['due', 'Payment due', allQuotes.length - paidCount]] as const).map(([key, label, count]) => (
-               <button key={key} type="button" role="tab" aria-selected={bookingFilter === key} onClick={() => setBookingFilter(key)} className={`rounded-full border px-4 py-1.5 text-xs font-bold transition ${bookingFilter === key ? 'border-[#864936] bg-[#864936] text-white' : 'border-[#e0d3c1] bg-white text-[#5f655e] hover:border-[#864936]'}`} data-testid={`tab-filter-${key}`}>{label} · {count}</button>
+             {([['all', 'All', allQuotes.length], ['booked', 'Booked', bookedCount], ['open', 'Not booked', allQuotes.length - bookedCount], ['paid', 'Paid', paidCount], ['due', 'Payment due', allQuotes.length - paidCount], ['draft', 'Drafts', drafts.length]] as const).map(([key, label, count]) => (
+               <button key={key} type="button" role="tab" aria-selected={bookingFilter === key} onClick={() => setBookingFilter(key)} className={`rounded-full border px-4 py-1.5 text-xs font-bold transition ${bookingFilter === key ? 'border-[#864936] bg-[#864936] text-white' : key === 'draft' && count > 0 ? 'border-[#C86B45] bg-[#fff3e8] text-[#9a4a2c] hover:border-[#864936]' : 'border-[#e0d3c1] bg-white text-[#5f655e] hover:border-[#864936]'}`} data-testid={`tab-filter-${key}`}>{label} · {count}</button>
              ))}
              <button type="button" onClick={() => printReport('All enquiries', allQuotes)} className="admin-primary ml-auto" data-testid="button-print-all-enquiries"><FileText size={15} /> Print all enquiries</button>
            </div>
@@ -437,6 +455,8 @@ function AdminWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
            <div className="flex flex-col items-start gap-3 rounded-xl border border-[#e8cfc5] bg-[#fff7f3] p-4 text-sm text-[#73483b]" role="alert" data-testid="status-quotes-error"><div className="flex items-center gap-2 font-semibold"><CircleAlert size={17} /> Saved estimates could not be loaded.</div><p className="text-xs leading-5 text-[#8a655a]">The catalog remains available locally while the operations feed reconnects.</p><button type="button" onClick={() => void quotesQuery.refetch()} className="admin-secondary" data-testid="button-retry-quotes"><RotateCcw size={14} /> Try again</button></div>
          ) : (quotesQuery.data ?? []).length === 0 ? (
            <div className="empty-panel mt-4 py-10" data-testid="empty-quotes"><CircleAlert size={22} /><h2>No saved estimates yet</h2><p>When a visitor saves a brief, it will appear here for follow-up.</p></div>
+         ) : bookingFilter === 'draft' ? (
+           <DraftEnquiries drafts={drafts} onDelete={deleteDraft} deleting={deleteQuoteMutation.isPending} />
          ) : (
            <div className="mt-4 space-y-3" data-testid="list-recent-quotes">
               {filteredQuotes.length === 0 && <p className="py-6 text-center text-sm text-[#7a776e]" data-testid="empty-filtered-quotes">No bills in this view.</p>}
@@ -494,6 +514,7 @@ function AdminWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
           </div>}
         </section>}
     </div>
+    {shareOpen && <ShareLinkPanel onClose={() => setShareOpen(false)} />}
     {settingsOpen && <div className="fixed inset-0 z-40 flex justify-end bg-[#1d2e25]/45 backdrop-blur-[2px]" onMouseDown={(event) => { if (event.target === event.currentTarget) setSettingsOpen(false); }} data-testid="overlay-settings">
       <aside className="flex h-full w-full max-w-4xl flex-col bg-[#fffdf8] shadow-2xl" role="dialog" aria-modal="true" aria-label="Settings" data-testid="panel-settings">
         <div className="flex items-start justify-between gap-4 border-b border-[#eee6d9] px-4 py-4 sm:px-8 sm:py-5">
@@ -501,12 +522,14 @@ function AdminWorkspace({ onSignOut }: { onSignOut: () => Promise<void> }) {
           <div className="flex items-center gap-2"><button type="button" onClick={() => void onSignOut()} className="admin-secondary sm:hidden" data-testid="button-settings-sign-out">Sign out</button><button type="button" onClick={() => setSettingsOpen(false)} aria-label="Close settings" data-testid="button-close-settings" className="grid size-9 place-items-center rounded-full text-[#706e67] hover:bg-[#f2e8d3]"><X size={18} /></button></div>
         </div>
         <div className="flex gap-2 overflow-x-auto border-b border-[#eee6d9] px-4 py-3 sm:px-8" role="tablist" data-testid="tabs-settings">
-          {([['menu', 'Menu & catalog', LayoutGrid], ['payment', 'Payment account', Landmark]] as const).map(([key, label, Icon]) => (
+          {([['menu', 'Menu & catalog', LayoutGrid], ['payment', 'Payment account', Landmark], ['security', 'Change password', KeyRound]] as const).map(([key, label, Icon]) => (
             <button key={key} type="button" role="tab" aria-selected={settingsTab === key} onClick={() => setSettingsTab(key)} className={`flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold transition ${settingsTab === key ? 'border-[#864936] bg-[#864936] text-white' : 'border-[#e0d3c1] bg-white text-[#5f655e] hover:border-[#864936]'}`} data-testid={`tab-settings-${key}`}><Icon size={14} /> {label}</button>
           ))}
         </div>
         <div className="flex-1 overflow-y-auto px-4 py-5 sm:px-8 sm:py-7">
-          {settingsTab === 'payment' ? (
+          {settingsTab === 'security' ? (
+            <ChangePasswordSection />
+          ) : settingsTab === 'payment' ? (
             <PaymentSettingsSection />
           ) : (
             <div data-testid="settings-menu-editor">

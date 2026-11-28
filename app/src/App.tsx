@@ -45,6 +45,7 @@ import { MOBILE_HINT, MOBILE_PLACEHOLDER, cleanMobileInput, isValidMobile, mobil
 import { loadPresets, newId, savePresets, type OtherPreset } from '@/lib/presets';
 import type { CatalogCategory as Category, CatalogItem as Item, CatalogSubcategory as Subcategory } from '@/lib/catalog';
 import AdminPage from '@/pages/admin';
+import { EnquiryPage } from '@/pages/enquiry';
 import { ClockTimePicker } from '@/components/clock-time-picker';
 import { PrintBill, type PrintBillData } from '@/components/print-bill';
 import { durationText, formatTime, fromMinutes, hasAnySlots, isFullDayBooked, isRangeComplete, isRangeValid, normalizeEventSlots, normalizeRange, occupancyEntries, rangesOverlap, rangesText, scheduleLines, timeText, toMinutes, type EventSlots, type TimeRange } from '@/lib/booking';
@@ -1011,6 +1012,10 @@ function EstimatorPage() {
   const editReference = useMemo(() => (typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('edit') ?? ''), []);
   const isEditing = Boolean(editReference);
   const [editQuote, setEditQuote] = useState<Quote | null>(null);
+  // A customer enquiry (status 'draft') being completed: when saved it gets its real bill number and becomes a normal quotation.
+  const [convertedTo, setConvertedTo] = useState('');
+  const isDraftEdit = editQuote?.status === 'draft' && !convertedTo;
+  const currentReference = convertedTo || editReference;
   const [priceOverrides, setPriceOverrides] = useState<Record<string, number>>({});
   const [customItems, setCustomItems] = useState<CustomItem[]>([]);
   const [presets, setPresets] = useState<OtherPreset[]>(() => loadPresets());
@@ -1122,7 +1127,7 @@ function EstimatorPage() {
     setEditQuote(quote);
     const savedType = quote.customer.eventType;
     const knownType = EVENT_TYPES.includes(savedType) && savedType !== 'Other';
-    setDetails({ name: quote.customer.name, mobile: quote.customer.mobile, eventType: knownType ? savedType : 'Other', otherEventType: knownType || savedType === 'Other' ? '' : savedType, eventDate: quoteEventDates(quote.customer).join(','), guests: String(quote.customer.guests), billNumber: quote.reference, customerGstNumber: quote.customer.gstNumber ?? '' });
+    setDetails({ name: quote.customer.name, mobile: quote.customer.mobile, eventType: knownType ? savedType : 'Other', otherEventType: knownType || savedType === 'Other' ? '' : savedType, eventDate: quoteEventDates(quote.customer).join(','), guests: String(quote.customer.guests), billNumber: quote.status === 'draft' ? '' : quote.reference, customerGstNumber: quote.customer.gstNumber ?? '' });
     setSelections(Object.fromEntries(quote.services.map((service) => [service.id, service.pricingType === 'perUnit' ? service.quantity : 1])));
     setPriceOverrides(Object.fromEntries(quote.services.map((service) => [service.id, service.unitPrice])));
     setCustomItems(quote.services.filter((service) => service.id.startsWith('custom-')).map((service) => ({ id: service.id, name: service.name, price: String(service.unitPrice) })));
@@ -1369,6 +1374,11 @@ function EstimatorPage() {
   const saveEstimate = () => {
     if (isEditing && !editQuote) return;
     if (!validate()) return;
+    if (isDraftEdit && lines.length === 0) {
+      setSaveStatus('error');
+      setSaveError('Choose at least one service in Step 2 first. Then this customer enquiry becomes a quotation.');
+      return;
+    }
     const payload = buildEstimatePayload();
     setSaveStatus('saving');
     setSaveError('');
@@ -1379,14 +1389,28 @@ function EstimatorPage() {
         void queryClient.invalidateQueries({ queryKey: getListQuotesQueryKey() });
         void queryClient.invalidateQueries({ queryKey: getGetCatalogQueryKey() });
         void queryClient.invalidateQueries({ queryKey: ['supabase', 'booked-slots'] });
-        if (isEditing) void queryClient.invalidateQueries({ queryKey: getGetQuoteQueryKey(editReference) });
+        if (isDraftEdit) {
+          // The draft is now a normal quotation under its real bill number.
+          setConvertedTo(payload.reference);
+          setEditQuote((current) => (current ? { ...current, reference: payload.reference, status: 'new' } : current));
+          window.history.replaceState(null, '', `?edit=${encodeURIComponent(payload.reference)}`);
+        } else if (isEditing) {
+          void queryClient.invalidateQueries({ queryKey: getGetQuoteQueryKey(currentReference) });
+        }
       },
       onError: (error: Error) => {
         setSaveStatus('error');
         if (isEditing) setSaveError(error.message);
       },
     };
-    if (isEditing) updateQuoteMutation.mutate({ reference: editReference, data: payload }, handlers);
+    if (isEditing) {
+      updateQuoteMutation.mutate(
+        isDraftEdit
+          ? { reference: editReference, data: payload, newReference: payload.reference, status: 'new' }
+          : { reference: currentReference, data: payload },
+        handlers,
+      );
+    }
     else createQuoteMutation.mutate({ data: payload }, handlers);
   };
   const resetEstimate = () => {
@@ -1451,14 +1475,15 @@ function EstimatorPage() {
             <div className="space-y-6">
               {isEditing && (
                 <div className="rounded-2xl border border-[#d6ae60] bg-[#fff8e6] p-4 text-sm text-[#5d4a1f]" role="status" data-testid="banner-edit-mode">
-                  <p className="flex items-center gap-2 font-bold"><Pencil size={15} /> Editing saved bill {editReference}{editQuote ? ` — ${editQuote.customer.name}` : ''}</p>
+                  <p className="flex items-center gap-2 font-bold"><Pencil size={15} /> {isDraftEdit ? 'Completing customer enquiry' : 'Editing saved bill'} {currentReference}{editQuote ? ` — ${editQuote.customer.name}` : ''}</p>
                   {editQuery.isLoading && <p className="mt-1 text-xs">Loading the saved bill…</p>}
-                  {editQuery.isError && <p className="mt-1 text-xs text-[#8a3d32]">This bill could not be opened. Please sign in on the <Link href="/999" className="font-bold underline">admin page</Link> first, then press Edit again.</p>}
-                  {editQuote && <p className="mt-1 text-xs">Change anything below and press <strong>Save changes</strong>. The bill number and the Booked status stay the same. Services already on this bill keep their saved prices.</p>}
+                  {editQuery.isError && !convertedTo && <p className="mt-1 text-xs text-[#8a3d32]">This bill could not be opened. Please sign in on the <Link href="/999" className="font-bold underline">admin page</Link> first, then press Edit again.</p>}
+                  {isDraftEdit && <p className="mt-1 text-xs"><strong>This customer filled in your share link.</strong> Check the details with the customer, enter the <strong>Bill No</strong>, choose the services in Step 2 and press <strong>Save changes</strong>. It then becomes a normal quotation.{editQuote?.pricing.enquiryNote ? <> Customer's note: &ldquo;{editQuote.pricing.enquiryNote}&rdquo;</> : null}</p>}
+                  {editQuote && !isDraftEdit && <p className="mt-1 text-xs">Change anything below and press <strong>Save changes</strong>. The bill number and the Booked status stay the same. Services already on this bill keep their saved prices.</p>}
                   {editQuote && !catalogQuery.isLoading && missingServices.length > 0 && <p className="mt-2 rounded-lg bg-[#fbe4dc] px-3 py-2 text-xs text-[#8a3d32]">These saved services are no longer in the catalog and will be removed if you save: {missingServices.map((service) => service.name).join(', ')}.</p>}
                 </div>
               )}
-              <EventDetails billNumberLocked={isEditing} eventSlots={eventSlots} bookedSlots={bookedSlots} onEventSlotsChange={setEventSlots} details={details} errors={errors} hallGstNumber={hallGstNumber} customerGstNumber={details.customerGstNumber} gstNumberVisible={gstNumberVisible} customerGstNumberVisible={customerGstNumberVisible} onChange={onChange} onHallGstNumberChange={setHallGstNumber} onCustomerGstNumberChange={(value) => setDetails((current) => ({ ...current, customerGstNumber: value }))} onGstNumberVisibilityChange={setGstNumberVisible} onCustomerGstNumberVisibilityChange={setCustomerGstNumberVisible} />
+              <EventDetails billNumberLocked={isEditing && !isDraftEdit} eventSlots={eventSlots} bookedSlots={bookedSlots} onEventSlotsChange={setEventSlots} details={details} errors={errors} hallGstNumber={hallGstNumber} customerGstNumber={details.customerGstNumber} gstNumberVisible={gstNumberVisible} customerGstNumberVisible={customerGstNumberVisible} onChange={onChange} onHallGstNumberChange={setHallGstNumber} onCustomerGstNumberChange={(value) => setDetails((current) => ({ ...current, customerGstNumber: value }))} onGstNumberVisibilityChange={setGstNumberVisible} onCustomerGstNumberVisibilityChange={setCustomerGstNumberVisible} />
               <DiscountBlock enabled={discountEnabled} percent={discountPercent} flat={discountFlat} discountAmount={discountAmount} onEnabledChange={setDiscountEnabled} onPercentChange={setDiscountPercent} onFlatChange={setDiscountFlat} />
                <section className="page-enter stagger-1">
                 <div className="mb-5 flex items-end justify-between gap-4 px-1">
@@ -1494,6 +1519,7 @@ function Router() {
       <Switch>
         <Route path="/111" component={EstimatorPage} />
         <Route path="/999" component={AdminPage} />
+        <Route path="/enquiry" component={EnquiryPage} />
         <Route component={NotFound} />
       </Switch>
     </RoutedErrorBoundary>
