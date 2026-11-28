@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
@@ -13,7 +13,6 @@ import {
   Mail,
   MapPin,
   Menu,
-  MessageCircle,
   Phone,
   Play,
   X,
@@ -25,24 +24,8 @@ const queryClient = new QueryClient();
 const media = (folder: string, file: string) =>
   `${import.meta.env.BASE_URL}media/${encodeURIComponent(folder)}/${encodeURIComponent(file)}`;
 const normalizedPathname = (pathname: string) => pathname.replace(/\/+$/, '') || '/';
-const formatEventDate = (isoDate: string) => {
-  if (!isoDate) return '';
-  const [year, month, day] = isoDate.split('-');
-  if (!year || !month || !day) return isoDate;
-  return `${day}/${month}/${year}`;
-};
 
 type GalleryImage = { src: string; alt: string; category: string };
-type Enquiry = {
-  name: string;
-  mobile: string;
-  email: string;
-  eventType: string;
-  date: string;
-  guests: string;
-  area: string;
-  message: string;
-};
 
 const propertyImages: GalleryImage[] = [
   ['swagattam-property-aerial.webp', 'Swagattam Party Lawns aerial venue view', 'Venue'],
@@ -288,20 +271,6 @@ const navItems = [
   ['Instagram', '#instagram'],
   ['Contact', '#contact'],
 ];
-const eventTypes = [
-  'Wedding',
-  'Engagement',
-  'Haldi',
-  'Sangeet',
-  'Reception',
-  'Baby Shower',
-  'Other',
-];
-
-function whatsappUrl(message?: string) {
-  const fallback = `Hello, I am interested in ${siteConfig.businessName}. I would like to enquire about an event.`;
-  return `${siteConfig.whatsappHref}?text=${encodeURIComponent(message || fallback)}`;
-}
 
 function scrollToId(id: string) {
   document.querySelector(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -388,7 +357,7 @@ function LoadingScreen() {
   );
 }
 
-function Nav({ onEnquire, onCall }: { onEnquire: () => void; onCall: () => void }) {
+function Nav({ onCall }: { onCall: () => void }) {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
 
@@ -428,9 +397,9 @@ function Nav({ onEnquire, onCall }: { onEnquire: () => void; onCall: () => void 
           <CallLink className="text-link" onDesktopCall={onCall} dataTestId="link-nav-call">
             Call now
           </CallLink>
-          <button className="btn btn-red" onClick={onEnquire} data-testid="button-nav-enquire">
+          <a className="btn btn-red" href={siteConfig.enquiryUrl} data-testid="button-nav-enquire">
             Enquire now <ArrowUpRight size={15} />
-          </button>
+          </a>
         </div>
         <button
           className="menu-toggle"
@@ -449,23 +418,16 @@ function Nav({ onEnquire, onCall }: { onEnquire: () => void; onCall: () => void 
               {label}
             </a>
           ))}
-          <button
-            className="btn btn-red"
-            onClick={() => {
-              setOpen(false);
-              onEnquire();
-            }}
-            data-testid="button-mobile-enquire"
-          >
+          <a className="btn btn-red" href={siteConfig.enquiryUrl} onClick={() => setOpen(false)} data-testid="button-mobile-enquire">
             Enquire now <ArrowUpRight size={15} />
-          </button>
+          </a>
         </div>
       )}
     </header>
   );
 }
 
-function Hero({ onEnquire }: { onEnquire: () => void }) {
+function Hero() {
   const [videoFailed, setVideoFailed] = useState(false);
 
   return (
@@ -496,11 +458,8 @@ function Hero({ onEnquire }: { onEnquire: () => void }) {
           A beautiful setting for weddings, receptions, engagements and the gatherings you will remember long after the last song.
         </p>
         <div className="hero-actions">
-          <button className="btn btn-red" onClick={onEnquire} data-testid="button-hero-enquire">
+          <a className="btn btn-red" href={siteConfig.enquiryUrl} data-testid="button-hero-enquire">
             Plan your event <ArrowUpRight size={15} />
-          </button>
-          <a className="btn btn-light" href={whatsappUrl()} target="_blank" rel="noopener noreferrer" data-testid="link-hero-whatsapp">
-            <MessageCircle size={15} /> WhatsApp us
           </a>
         </div>
         <div className="scroll-note">
@@ -977,11 +936,11 @@ function ContactSection({ onCall }: { onCall: () => void }) {
                 <CallLink onDesktopCall={onCall} dataTestId="link-contact-call">{siteConfig.phone}</CallLink>
               </div>
             </div>
-             <div className="contact-detail">
-              <MessageCircle size={17} />
+            <div className="contact-detail">
+              <CalendarDays size={17} />
               <div>
-                <strong>WhatsApp</strong>
-                 <a href={whatsappUrl()} target="_blank" rel="noopener noreferrer" data-testid="link-contact-whatsapp">{siteConfig.whatsapp}</a>
+                <strong>Enquiry</strong>
+                <a href={siteConfig.enquiryUrl} data-testid="link-contact-enquiry">Send an enquiry online</a>
               </div>
             </div>
             <div className="contact-detail">
@@ -998,7 +957,7 @@ function ContactSection({ onCall }: { onCall: () => void }) {
   );
 }
 
-function Footer({ onEnquire, onCall }: { onEnquire: () => void; onCall: () => void }) {
+function Footer({ onCall }: { onCall: () => void }) {
   return (
     <footer className="footer">
       <div className="section-wrap">
@@ -1007,9 +966,9 @@ function Footer({ onEnquire, onCall }: { onEnquire: () => void; onCall: () => vo
             <span className="eyebrow">A place for beautiful beginnings</span>
             <h2 className="font-display">Swagattam<br />Party Lawns</h2>
             <p>Premium celebrations, photographed in the places where they happen.</p>
-            <button className="btn btn-red footer-enquire" onClick={onEnquire} data-testid="button-footer-enquire">
+            <a className="btn btn-red footer-enquire" href={siteConfig.enquiryUrl} data-testid="button-footer-enquire">
               Start a conversation <ArrowUpRight size={15} />
-            </button>
+            </a>
           </div>
           <div>
             <h3>Explore</h3>
@@ -1025,7 +984,7 @@ function Footer({ onEnquire, onCall }: { onEnquire: () => void; onCall: () => vo
             <h3>Speak to us</h3>
             <div className="footer-links">
               <CallLink onDesktopCall={onCall} dataTestId="link-footer-call">Call now</CallLink>
-              <a href={whatsappUrl()} target="_blank" rel="noopener noreferrer" data-testid="link-footer-whatsapp">WhatsApp</a>
+              <a href={siteConfig.enquiryUrl} data-testid="link-footer-enquiry">Send an enquiry</a>
               <a href={siteConfig.instagramUrl} target="_blank" rel="noopener noreferrer" data-testid="link-footer-instagram">Instagram</a>
               <a href={siteConfig.googleMapsUrl} target="_blank" rel="noopener noreferrer" data-testid="link-footer-maps">Google Maps</a>
             </div>
@@ -1044,135 +1003,6 @@ function Footer({ onEnquire, onCall }: { onEnquire: () => void; onCall: () => vo
         </div>
       </div>
     </footer>
-  );
-}
-
-function EnquiryDialog({
-  open,
-  onClose,
-  onSubmit,
-  onCall,
-}: {
-  open: boolean;
-  onClose: () => void;
-  onSubmit: (enquiry: Enquiry) => void;
-  onCall: () => void;
-}) {
-  const [form, setForm] = useState<Enquiry>({
-    name: '',
-    mobile: '',
-    email: '',
-    eventType: 'Wedding',
-    date: '',
-    guests: '',
-    area: '',
-    message: '',
-  });
-  const [customEventType, setCustomEventType] = useState('');
-
-  useEffect(() => {
-    if (!open) return;
-    const handler = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    document.body.style.overflow = 'hidden';
-    window.addEventListener('keydown', handler);
-    return () => {
-      document.body.style.overflow = '';
-      window.removeEventListener('keydown', handler);
-    };
-  }, [onClose, open]);
-
-  if (!open) return null;
-  const update = (key: keyof Enquiry, value: string) => setForm((current) => ({ ...current, [key]: value }));
-
-  return (
-    <div className="enquiry-backdrop" role="dialog" aria-modal="true" aria-labelledby="enquiry-title" onMouseDown={(event) => event.target === event.currentTarget && onClose()} data-testid="dialog-enquiry">
-      <div className="enquiry-modal">
-        <div className="modal-heading">
-          <div>
-            <span className="eyebrow">Your next chapter</span>
-            <h2 id="enquiry-title" className="font-display">Let&apos;s plan your <em>celebration.</em></h2>
-            <p>Share a few details and we&apos;ll continue the conversation on WhatsApp.</p>
-          </div>
-          <button className="modal-close" onClick={onClose} aria-label="Close enquiry form" data-testid="button-close-enquiry">
-            <X size={20} />
-          </button>
-        </div>
-        <form
-          className="enquiry-form"
-          onSubmit={(event: FormEvent) => {
-            event.preventDefault();
-            onSubmit({
-              ...form,
-              eventType: form.eventType === 'Other' ? customEventType || 'Other' : form.eventType,
-            });
-          }}
-          data-testid="form-enquiry"
-        >
-          <div className="field">
-            <label htmlFor="name">Your name</label>
-            <input id="name" value={form.name} onChange={(event) => update('name', event.target.value)} required placeholder="Enter your name" data-testid="input-name" />
-          </div>
-          <div className="field">
-            <label htmlFor="mobile">Mobile number</label>
-            <input id="mobile" type="tel" value={form.mobile} onChange={(event) => update('mobile', event.target.value)} required placeholder="Your number" data-testid="input-mobile" />
-          </div>
-          <div className="field">
-            <label htmlFor="email">Email address</label>
-            <input id="email" type="email" value={form.email} onChange={(event) => update('email', event.target.value)} placeholder="Optional" data-testid="input-email" />
-          </div>
-          <div className="field">
-            <label htmlFor="eventType">Event type</label>
-            <select id="eventType" value={form.eventType} onChange={(event) => update('eventType', event.target.value)} data-testid="select-event-type">
-              {eventTypes.map((item) => <option value={item} key={item}>{item}</option>)}
-            </select>
-          </div>
-          {form.eventType === 'Other' && (
-            <div className="field field-wide">
-              <label htmlFor="customEventType">Your event category</label>
-              <input id="customEventType" value={customEventType} onChange={(event) => setCustomEventType(event.target.value)} required placeholder="e.g. Birthday, corporate evening" data-testid="input-custom-event-type" />
-            </div>
-          )}
-          <div className="field">
-            <label htmlFor="date">Event date</label>
-            <div className="date-input-wrap">
-              <input
-                id="date"
-                className={`date-input ${form.date ? 'has-value' : ''}`}
-                type="date"
-                value={form.date}
-                onChange={(event) => update('date', event.target.value)}
-                placeholder="DD/MM/YYYY"
-                data-testid="input-event-date"
-              />
-              {!form.date && <span className="date-input-placeholder" aria-hidden="true">DD/MM/YYYY</span>}
-            </div>
-          </div>
-          <div className="field">
-            <label htmlFor="guests">Number of guests</label>
-            <input id="guests" value={form.guests} onChange={(event) => update('guests', event.target.value)} placeholder="Approximate" data-testid="input-guests" />
-          </div>
-          <div className="field field-wide">
-            <label htmlFor="area">Preferred venue / area</label>
-            <input id="area" value={form.area} onChange={(event) => update('area', event.target.value)} placeholder="Tell us what you have in mind" data-testid="input-area" />
-          </div>
-          <div className="field field-wide">
-            <label htmlFor="message">A note for us</label>
-            <textarea id="message" value={form.message} onChange={(event) => update('message', event.target.value)} placeholder="Anything you would like the team to know?" data-testid="textarea-message" />
-          </div>
-          <div className="form-actions">
-            <button className="btn btn-red" type="submit" data-testid="button-submit-enquiry">
-              Send enquiry <ArrowUpRight size={15} />
-            </button>
-            <CallLink className="btn btn-outline" onDesktopCall={onCall} dataTestId="link-dialog-call">
-              <Phone size={15} /> Call now
-            </CallLink>
-            <span className="form-status">Your details open as a pre-filled WhatsApp message.</span>
-          </div>
-        </form>
-      </div>
-    </div>
   );
 }
 
@@ -1215,12 +1045,11 @@ function CallInfoDialog({ open, onClose }: { open: boolean; onClose: () => void 
   );
 }
 
-function MobileActions({ onEnquire }: { onEnquire: () => void }) {
+function MobileActions() {
   return (
     <div className="mobile-actions">
       <a href={siteConfig.phoneHref} data-testid="link-mobile-call"><Phone size={14} /> Call</a>
-      <a href={whatsappUrl()} target="_blank" rel="noopener noreferrer" data-testid="link-mobile-whatsapp"><MessageCircle size={14} /> WhatsApp</a>
-      <button onClick={onEnquire} data-testid="button-mobile-bottom-enquire"><CalendarDays size={14} /> Enquire</button>
+      <a href={siteConfig.enquiryUrl} data-testid="button-mobile-bottom-enquire"><CalendarDays size={14} /> Enquire</a>
     </div>
   );
 }
@@ -1259,15 +1088,9 @@ function ExternalPageRedirect() {
 }
 
 function Home() {
-  const [enquiryOpen, setEnquiryOpen] = useState(false);
   const [callInfoOpen, setCallInfoOpen] = useState(false);
   const [galleryCategory, setGalleryCategory] = useState<string | null>(null);
   const [activeVideo, setActiveVideo] = useState<VideoItem | null>(null);
-  const handleSubmit = (enquiry: Enquiry) => {
-    const message = `Hello, I am interested in ${siteConfig.businessName}.\n\nName: ${enquiry.name}\nMobile: ${enquiry.mobile}\nEmail: ${enquiry.email || 'Not provided'}\nEvent type: ${enquiry.eventType}\nEvent date: ${enquiry.date ? formatEventDate(enquiry.date) : 'Not decided'}\nGuests: ${enquiry.guests || 'Not decided'}\nPreferred venue/area: ${enquiry.area || 'Not specified'}\nMessage: ${enquiry.message || 'No additional message'}`;
-    window.open(whatsappUrl(message), '_blank', 'noopener,noreferrer');
-    setEnquiryOpen(false);
-  };
 
   useEffect(() => {
     const elements = Array.from(document.querySelectorAll('.reveal:not(.is-visible)'));
@@ -1291,9 +1114,9 @@ function Home() {
 
   return (
     <div className="site-shell">
-      <Nav onEnquire={() => setEnquiryOpen(true)} onCall={() => setCallInfoOpen(true)} />
+      <Nav onCall={() => setCallInfoOpen(true)} />
       <main>
-        <Hero onEnquire={() => setEnquiryOpen(true)} />
+        <Hero />
         <About />
         <WhyChoose />
         <Events onCategory={setGalleryCategory} />
@@ -1305,16 +1128,14 @@ function Home() {
         <ContactSection onCall={() => setCallInfoOpen(true)} />
         <GoogleReviews />
       </main>
-      <Footer onEnquire={() => setEnquiryOpen(true)} onCall={() => setCallInfoOpen(true)} />
+      <Footer onCall={() => setCallInfoOpen(true)} />
       <div className="floating-actions">
         <CallLink className="float-btn call" onDesktopCall={() => setCallInfoOpen(true)} dataTestId="link-floating-call" ariaLabel="Call Swagattam Party Lawns">
           <Phone size={20} />
         </CallLink>
-        <a className="float-btn whatsapp" href={whatsappUrl()} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp Swagattam Party Lawns" data-testid="link-floating-whatsapp"><MessageCircle size={20} /></a>
-        <button className="float-btn enquire" onClick={() => setEnquiryOpen(true)} aria-label="Enquire with Swagattam Party Lawns" data-testid="button-floating-enquire"><CalendarDays size={20} /></button>
+        <a className="float-btn enquire" href={siteConfig.enquiryUrl} aria-label="Enquire with Swagattam Party Lawns" data-testid="button-floating-enquire"><CalendarDays size={20} /></a>
       </div>
-      <MobileActions onEnquire={() => setEnquiryOpen(true)} />
-      <EnquiryDialog open={enquiryOpen} onClose={() => setEnquiryOpen(false)} onSubmit={handleSubmit} onCall={() => setCallInfoOpen(true)} />
+      <MobileActions />
       <CallInfoDialog open={callInfoOpen} onClose={() => setCallInfoOpen(false)} />
       <CategoryGallery
         category={galleryCategory}

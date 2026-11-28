@@ -48,6 +48,7 @@ jobs:
           VITE_BASE_PATH: ${{ steps.basepath.outputs.base }}
           VITE_ESTIMATOR_URL: ${{ steps.basepath.outputs.base }}111
           VITE_ADMIN_URL: ${{ steps.basepath.outputs.base }}999
+          VITE_ENQUIRY_URL: ${{ steps.basepath.outputs.base }}enquiry
 
       # ---- Build the estimator app (serves "/111" and "/999") ----
       - name: Install app dependencies

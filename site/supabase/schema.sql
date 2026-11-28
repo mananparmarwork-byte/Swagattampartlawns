@@ -1,6 +1,6 @@
 -- Swagattam Party Lawns currently has no server-persisted application data.
--- The enquiry form opens a pre-filled WhatsApp message and does not submit
--- records to a database, so no application tables are required for this export.
+-- This landing page stores nothing itself. Its "Enquire" buttons open the separate
+-- /enquiry page, whose database part is app/supabase/07-enquiry-link-drafts.sql.
 --
 -- If enquiry storage is added later, create the table and its policies in a
 -- reviewed migration rather than adding an unused table here.

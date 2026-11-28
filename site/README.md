@@ -66,8 +66,8 @@ as `/estimator` and `/admin` when the proxy owns those paths.
 
 ## Supabase status
 
-The current website does not save enquiries, authenticate users, upload files,
-or call a backend API. It opens a WhatsApp message containing the form details.
+This landing website itself does not save data, authenticate users, upload files,
+or call a backend API. Every "Enquire" button links to the separate /enquiry page (the customer enquiry form), which saves the request as a Draft in the admin panel. There is no WhatsApp enquiry on the website.
 Because there is no active application data to migrate, `supabase/schema.sql`
 and `supabase/rls.sql` intentionally contain no invented tables.
 

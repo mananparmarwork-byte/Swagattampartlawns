@@ -3,8 +3,6 @@ export const siteConfig = {
   websiteUrl: 'https://www.swagattampartylawns.in',
   phone: '95747 73999',
   phoneHref: 'tel:+919574773999',
-  whatsapp: '95747 73999',
-  whatsappHref: 'https://wa.me/919574773999',
   email: 'swagattampartylawns@gmail.com',
   address: 'Swagatam Party Plot Rd, Chhani, Vadodara, Gujarat 391740',
   instagramHandle: '@swagattam_party_lawns',
@@ -14,4 +12,6 @@ export const siteConfig = {
   locationQrSrc: `${import.meta.env.BASE_URL}media/qr/swagattam-location.svg`,
   estimatorUrl: import.meta.env.VITE_ESTIMATOR_URL || '/estimator',
   adminUrl: import.meta.env.VITE_ADMIN_URL || '/admin',
+  // The customer enquiry form (the same page the admin shares as the "Share link").
+  enquiryUrl: import.meta.env.VITE_ENQUIRY_URL || '/enquiry',
 } as const;
